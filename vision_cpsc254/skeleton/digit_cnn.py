@@ -20,7 +20,10 @@ class CNN(nn.Module):
     def __init__(self):
         super(CNN, self).__init__()
         # TODO: Make your convolutional, pooling, flattening, and fully connected layers here
-    
+        self.conv1 = nn.Conv2d(1, 10, kernel_size=5)
+        self.pool = nn.MaxPool2d(2, 2)  # 2x2 max pooling
+        self.fc1 = nn.Linear(1440, 50)
+        self.fc2 = nn.Linear(50, 10) # 50 input neurons and 10 output classes 
     def forward(self, x):
         x = self.pool(F.relu(self.conv1(x)))
         x = x.view(-1, 1440)
