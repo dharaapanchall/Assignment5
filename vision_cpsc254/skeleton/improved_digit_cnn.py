@@ -46,7 +46,7 @@ class CNN(nn.Module):
         """
         x = self.pool(F.relu(self.bn1(self.conv1(x))))
         x = self.pool(F.relu(self.bn2(self.conv2(x))))
-        x = self.pool(F.relu(self.bn3(self.conv3(x))))
+        #x = self.pool(F.relu(self.bn3(self.conv3(x))))
         x = x.view(x.size(0), -1)
         x = F.relu(self.fc1(x))
         x = self.dropout(x)
@@ -91,14 +91,14 @@ def train_one_epoch(model, loader, optimizer, criterion, device):
         #   - perform forward pass, compute loss
         #   - backpropagate and step optimizer
         #   - accumulate running_loss
-        imgs = ???
-        labels = ???
-        optimizer.???
-        logits = ???
-        loss = ???
-        loss.???
-        optimizer.???
-        running_loss += ??? * ???
+        imgs = imgs.to(device)
+        labels = labels.to(device)
+        optimizer.zero_grad()
+        logits = model(imgs)
+        loss = criterion(logits, labels)
+        loss.backward()
+        optimizer.step()
+        running_loss += loss.item() * imgs.size(0)
     return running_loss / max(1, len(loader.dataset))
 
 
@@ -169,6 +169,7 @@ def main(args):
         if acc > best_acc:
             best_acc = acc
             # TODO: save model here (students implement)
+            torch.save(model.state_dict(), "improved_digit_cnn.pth")
 
     print(f"Best Test Accuracy during run: {best_acc*100:.4f}%")
 

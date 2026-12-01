@@ -81,4 +81,4 @@ with torch.no_grad(): # disabling gradient tracking
 print(f"Test Accuracy: {correct / total * 100:.2f}%")
 
 # Save the model parameters that can be loaded later
-# torch.save(model.state_dict(), "my_cnn.ph")
+torch.save(model.state_dict(), "my_cnn.pth")
