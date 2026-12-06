@@ -1,3 +1,23 @@
-vision_cpsc254/datasets/animals.zip
-vision_cpsc254/datasets/animals.zip
+
+# Animal dataset
+datasets/animals.zip
+
+# Virtual environments
+.venv/
+venv/
+myenv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Operating system files
 .DS_Store
+Thumbs.db
+
+# Downloaded MNIST dataset
+MNIST/
+
+# IDE settings
+.vscode/
