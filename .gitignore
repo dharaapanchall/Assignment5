@@ -21,3 +21,5 @@ MNIST/
 
 # IDE settings
 .vscode/
+# Downloaded YOLO model weights
+yolov5s.pt
