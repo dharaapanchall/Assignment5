@@ -80,95 +80,45 @@ def simple_singular(word: str) -> str:
 
 
 def load_imagenet_labels_from_torch(weights_enum):
-    """
-    Attempt to extract ImageNet label strings from a torchvision Weights enum object.
-    TODO: students should inspect weights_enum.meta and return a list of 1000 label strings
-    if available. Return None if labels cannot be found.
-    """
-    # TODO: implement extraction from weights_enum.meta["categories"] (or equivalent)
-    raise NotImplementedError("load_imagenet_labels_from_torch not implemented")    
+    labels = weights_enum.meta.get('categories', []) if weights_enum else []
+    return list(labels) if len(labels) == 1000 else None
 
 
 def download_imagenet_labels():
-    """
-    Download canonical ImageNet label list used in many PyTorch examples.
-    TODO: implement network download and parsing of the 1000 labels.
-    """
-    # TODO: implement downloading from
-    #  https://raw.githubusercontent.com/pytorch/hub/master/imagenet_classes.txt
-    # and return list of 1000 label strings, or None on failure.
-    raise NotImplementedError("download_imagenet_labels not implemented")
+    try:
+        with urllib_request.urlopen('https://raw.githubusercontent.com/pytorch/hub/master/imagenet_classes.txt', timeout=15) as response:
+            labels = response.read().decode('utf-8').splitlines()
+        return labels if len(labels) == 1000 else None
+    except Exception:
+        return None
 
 
 def load_imagenet_labels(model_name="resnet50"):
-    """
-    Attempt to obtain a list of ImageNet human-readable labels (1000 strings).
-    Strategy (students should implement):
-      1) try torchvision weights metadata
-      2) fallback to downloading canonical list
-      3) if both fail, return None
-    Return the list of labels from PyTorch or None.
-    """
-    # TODO: implement the three-stage strategy.
-    raise NotImplementedError("load_imagenet_labels not implemented")
+    weights = torchvision.models.get_model_weights(model_name).DEFAULT
+    return load_imagenet_labels_from_torch(weights) or download_imagenet_labels()
 
 
-def load_pretrained_resnet(name: str = "resnet50", device='cpu'):
-    """
-    Instantiate a torchvision ResNet architecture and return (model, preprocess[, weights_enum]).
-    Students should:
-      - attempt to use torchvision 'weights' API when available to get both model and transforms
-      - otherwise construct a model with pretrained=False and provide a reasonable preprocess transform
-    This skeleton returns a bare ResNet architecture (no pretrained weights) and a basic preprocess pipeline.
-    """
-    name = name.lower()
-    if name not in ("resnet18", "resnet34", "resnet50", "resnet101", "resnet152"):
-        raise ValueError(f"Unsupported model '{name}'. Choose one of resnet18/34/50/101/152")
-    model_fn = getattr(torchvision.models, name)
-
-    # Minimal working instantiation (no pretrained weights).
-    # TODO: students should replace this with code that uses torchvision weights (if available)
-    # and returns weights_enum and transforms when possible.
-    try:
-        # TODO: implement torchvision weights API usage here
-        weights_enum = getattr(???)
-        weights = weights_enum.???
-        model = model_fn(weights=???).to(???)
-        preprocess = ???.transforms()
-    except Exception:
-        # TODO: implement fallback to non-pretrained model and basic preprocess
-        model = model_fn(???).to(???)
-        preprocess = torchvision.transforms.Compose([
-            torchvision.transforms.Resize(256),
-            torchvision.transforms.CenterCrop(224),
-            torchvision.transforms.ToTensor(),
-            torchvision.transforms.Normalize(mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225])
-        ])
-        weights_enum = None
-
+def load_pretrained_resnet(name="resnet50", device="cpu"):
+    if name not in ('resnet18', 'resnet34', 'resnet50', 'resnet101', 'resnet152'):
+        raise ValueError(f'Unsupported ResNet variant: {name}')
+    weights = torchvision.models.get_model_weights(name).DEFAULT
+    model = getattr(torchvision.models, name)(weights=weights).to(device)
     model.eval()
-    return model, preprocess, weights_enum
+    return model, weights.transforms(), weights
 
 
 def model_summary(model: nn.Module):
-    """
-    Produce a small dictionary summarizing the model (parameter counts, number of conv/linear layers, etc).
-    TODO: Students should fill out useful statistics (the skeleton returns a minimal structure).
-    """
-    total_params = sum(p.numel() for p in model.parameters())
-    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    # TODO: implement a full summary of the model.
-    summary = {
-        "total_params": total_params,
-        "trainable_params": trainable_params,
-        "conv_layers_count": ???,
-        "conv_out_channels": ???,
-        "batchnorm_count": ???,
-        "linear_layers_count": ???,
-        "layers_with_params_count": ???,
-        "top_level_modules": [type(m).__name__ for m in model.children()],
+    conv = [m for m in model.modules() if isinstance(m, nn.Conv2d)]
+    return {
+        'total_params': sum(p.numel() for p in model.parameters()),
+        'trainable_params': sum(p.numel() for p in model.parameters() if p.requires_grad),
+        'conv_layers_count': len(conv),
+        'conv_out_channels': [m.out_channels for m in conv],
+        'batchnorm_count': sum(isinstance(m, nn.BatchNorm2d) for m in model.modules()),
+        'linear_layers_count': sum(isinstance(m, nn.Linear) for m in model.modules()),
+        'layers_with_params_count': sum(any(True for _ in m.parameters(recurse=False)) for m in model.modules()),
+        'top_level_modules': [type(m).__name__ for m in model.children()],
     }
-    return summary
 
 
 def print_model_info(name: str, summary: dict, labels):
@@ -177,6 +127,11 @@ def print_model_info(name: str, summary: dict, labels):
     """
     print("="*80)
     print(f"Model: {name}")
+    print(f"Nominal architecture depth: {name.replace('resnet', '')} layers")
+    for key in ('conv_layers_count', 'conv_out_channels', 'batchnorm_count', 'linear_layers_count', 'layers_with_params_count'):
+        print(f"{key}: {summary[key]}")
+    print("Architecture: residual skip connections, batch normalization, ReLU, max pooling, adaptive average pooling, fully connected classifier")
+    print("Convolution count includes projection shortcuts; nominal depth does not.")
     print(f"Top-level modules: {summary.get('top_level_modules')}")
     print(f"Total parameters: {summary.get('total_params'):,}")
     print(f"Trainable parameters: {summary.get('trainable_params'):,}")
@@ -214,53 +169,55 @@ def resolve_label_strings_to_indices(labels_list, request):
 
 
 def build_mapping_from_folders_to_imagenet(folder_names, imagenet_labels, fuzzy_threshold=0.65, verbose=False):
+    """Map broad dataset categories to valid ImageNet species/breeds.
+    Unrepresented categories remain unmapped rather than counting unrelated animals.
     """
-    Return dict: folder_name -> set(indices)
-    Heuristics:
-      - normalized exact match
-      - token match (split on spaces)
-      - substring match (either direction)
-      - singularize folder name (naive) and try again
-      - fuzzy match above threshold
-    """
+    labels = imagenet_labels or []
+    aliases = {
+        'antelope': ['hartebeest', 'impala', 'gazelle'],
+        'bear': ['brown bear', 'American black bear', 'ice bear', 'sloth bear'],
+        'bee': ['bee'], 'beetle': ['tiger beetle', 'ground beetle', 'long-horned beetle', 'leaf beetle', 'dung beetle', 'rhinoceros beetle', 'weevil', 'ladybug'],
+        'boar': ['wild boar', 'warthog'], 'butterfly': ['admiral', 'ringlet', 'monarch', 'cabbage butterfly', 'sulphur butterfly', 'lycaenid'],
+        'cat': ['tabby', 'tiger cat', 'Persian cat', 'Siamese cat', 'Egyptian cat'],
+        'cow': ['ox'], 'crab': ['Dungeness crab', 'rock crab', 'fiddler crab', 'king crab'],
+        'deer': [], 'duck': ['drake', 'red-breasted merganser'], 'eagle': ['bald eagle'],
+        'elephant': ['Indian elephant', 'African elephant', 'tusker'],
+        'fox': ['red fox', 'kit fox', 'Arctic fox', 'grey fox'], 'hare': ['hare'],
+        'lizard': ['banded gecko', 'common iguana', 'American chameleon', 'whiptail', 'agama', 'frilled lizard', 'alligator lizard', 'Gila monster', 'green lizard', 'African chameleon', 'Komodo dragon'],
+        'lobster': ['American lobster', 'spiny lobster'], 'mouse': ['mouse'],
+        'owl': ['great grey owl'], 'panda': ['giant panda', 'lesser panda'],
+        'parrot': ['African grey', 'macaw', 'sulphur-crested cockatoo', 'lorikeet'],
+        'pelecaniformes': ['pelican', 'bittern', 'American egret', 'little blue heron'],
+        'penguin': ['king penguin'], 'pig': ['hog'], 'possum': ['opossum'],
+        'sandpiper': ['red-backed sandpiper'], 'seal': [],
+        'shark': ['great white shark', 'tiger shark', 'hammerhead'],
+        'sheep': ['ram', 'bighorn'], 'sparrow': ['house finch'],
+        'squirrel': ['fox squirrel'], 'starfish': ['starfish'],
+        'swan': ['black swan'], 'tiger': ['tiger'],
+        'turtle': ['loggerhead', 'leatherback turtle', 'mud turtle', 'terrapin', 'box turtle'],
+        'whale': ['grey whale', 'killer whale'], 'wolf': ['timber wolf', 'white wolf', 'red wolf'],
+        'woodpecker': [], 'horse': ['sorrel'], 'goat': ['ibex'],
+    }
+    # House finches are not sparrows; do not accept them as matches.
+    aliases['sparrow'] = []
     mapping = {}
-    label_norms = [normalize_text(l) for l in imagenet_labels] if imagenet_labels else []
+    normalized = [normalize_text(x) for x in labels]
     for folder in folder_names:
-        candidates = set()
-        f_norm = normalize_text(folder)
-        f_sing = simple_singular(f_norm)
-
-        # try exact normalized equality against any label
-        if imagenet_labels:
-            for idx, ln in enumerate(label_norms):
-                if ln == f_norm or ln == f_sing:
-                    candidates.add(idx)
-
-            # try substring/token matches
-            if not candidates:
-                f_tokens = set(f_norm.split())
-                for idx, ln in enumerate(label_norms):
-                    ln_tokens = set(ln.split())
-                    if f_norm in ln or ln in f_norm:
-                        candidates.add(idx)
-                    elif f_tokens & ln_tokens:
-                        candidates.add(idx)
-
-            # fuzzy fallback
-            if not candidates:
-                best_score = 0.0
-                best_idx = None
-                for idx, ln in enumerate(label_norms):
-                    score = fuzzy_similarity(f_norm, ln)
-                    if score > best_score:
-                        best_score = score
-                        best_idx = idx
-                if best_score >= fuzzy_threshold and best_idx is not None:
-                    candidates.add(best_idx)
-
-        mapping[folder] = candidates
+        f = normalize_text(folder)
+        allowed = {normalize_text(x) for x in aliases.get(f, [f])}
+        if f in aliases and aliases[f]:
+            allowed.add(f)
+        indices = {i for i, label in enumerate(normalized) if label in allowed}
+        # Standard ImageNet-1K contiguous groups (dog breeds and snake species).
+        if len(labels) == 1000 and f == 'dog':
+            indices.update(range(151, 269))
+        if len(labels) == 1000 and f == 'snake':
+            indices.update(range(52, 69))
+        if f == 'caterpillar':
+            indices.update(i for i, x in enumerate(normalized) if x == 'caterpillar')
+        mapping[folder] = indices
         if verbose:
-            print(f"Mapping for '{folder}': {len(candidates)} candidates (sample indices: {sorted(list(candidates))[:5]})")
+            print(f"Mapping for {folder}: {[labels[i] for i in sorted(indices)]}")
     return mapping
 
 
@@ -269,9 +226,10 @@ def predict_image(model, preprocess, image_path: Path, device='cpu'):
     Run a forward pass on the given image and return (pred_idx, prob).
     Students should ensure preprocessing matches the model's expected transforms.
     """
-    # TODO: Open the image, convert it to RGB, apply preprocess, move to device
-    img = ???
-    inp = ???
+    # Convert to RGB and apply the pretrained weights preprocessing.
+    with Image.open(image_path) as source:
+        img = source.convert("RGB")
+    inp = preprocess(img).unsqueeze(0).to(device)
     with torch.no_grad():
         out = model(inp)
         probs = torch.nn.functional.softmax(out, dim=1)
@@ -292,14 +250,15 @@ def main(args):
     device = 'cuda' if torch.cuda.is_available() and not args.force_cpu else 'cpu'
     print(f"Using device: {device}")
 
-    # Load model (skeleton returns a non-pretrained architecture)
-    model, preprocess = load_pretrained_resnet(args.model, device=device)
+    # Load pretrained model and matching transforms
+    model, preprocess, weights = load_pretrained_resnet(args.model, device=device)
     imagenet_labels = load_imagenet_labels(args.model)
     if imagenet_labels is None:
         print("Warning: Could not obtain ImageNet labels. Provide --label-map to map folders to indices or enable internet so labels can be downloaded.")
     summary = model_summary(model)
     print_model_info(args.model, summary, imagenet_labels)
 
+    print("Unmapped classes will count as incorrect unless the label exactly matches.")
     # gather classes
     class_folders = [p for p in sorted(data_dir.iterdir()) if p.is_dir()]
     if not class_folders:
@@ -386,9 +345,7 @@ def main(args):
 
         matched = False
         reason = ""
-        # NOTE: The detailed matching heuristics are intentionally left as TODO
-        # for students to implement fully (including fuzzy fallbacks).
-        # Minimal skeleton behavior: only exact mapped-index membership.
+        # Evaluate using the semantic mapping, not arbitrary string similarity.
         if mapped_indices:
             if pred_idx in mapped_indices:
                 matched = True
@@ -400,7 +357,7 @@ def main(args):
             # no mapping: naive text comparison
             norm_true = normalize_text(true_label)
             norm_pred = normalize_text(pred_label)
-            if norm_true == norm_pred or norm_true in norm_pred or norm_pred in norm_true:
+            if norm_true == norm_pred:
                 matched = True
                 reason = "no-map-text-match"
             else:
@@ -436,7 +393,8 @@ def main(args):
         print("Warning: ImageNet label strings unavailable (download failed). Provide --label-map or enable internet.")
     print("Done.")
 
-    # TODO: save model state_dict to disk so unit tests can load it
+    torch.save(model.state_dict(), "animal_classifier.pth")
+    print("Saved animal_classifier.pth")
 
 
 if __name__ == "__main__":

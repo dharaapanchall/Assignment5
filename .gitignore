@@ -1,6 +1,20 @@
-vision_cpsc254/datasets/animals.zip
-vision_cpsc254/datasets/animals.zip
+
+# Animal dataset
+datasets/animals.zip
+
+# Virtual environments
+.venv/
+venv/
+myenv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Operating system files
 .DS_Store
+<<<<<<< HEAD
 
 # Part 2 generated files
 vision_cpsc254/skeleton/chroma_db/
@@ -13,3 +27,12 @@ vision_cpsc254/skeleton/nrp_check.txt
 vision_cpsc254/skeleton/rag_run.log
 vision_cpsc254/skeleton/norag_run.log
 vision_cpsc254/skeleton/report_part2/out/
+=======
+Thumbs.db
+
+# Downloaded MNIST dataset
+MNIST/
+
+# IDE settings
+.vscode/
+>>>>>>> c38a0763c4012e944743a4cf5a11b6f3b655dd0b
